@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>部署間Q&A共有サイト</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body { font-family: 'Inter', 'Noto Sans JP', sans-serif; }
+        .modal { display: none; }
+        .modal.is-open { display: flex; }
+        .status-badge {
+            padding: 0.25rem 0.75rem;
+            border-radius: 9999px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        .status-unresolved { background-color: #fef2f2; color: #dc2626; }
+        .status-pending { background-color: #fffbeb; color: #d97706; }
+        .status-resolved { background-color: #f0fdf4; color: #16a34a; }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800">
+
+    <!-- メインコンテンツ -->
+    <div class="container mx-auto p-4 md:p-8">
+        <header class="flex flex-col md:flex-row justify-between items-center mb-8">
+            <div>
+                <h1 class="text-3xl font-bold text-gray-800">部署間Q&A共有サイト</h1>
+                <p class="text-gray-500 mt-1">他部署への確認事項を記録・共有しましょう。</p>
+            </div>
+            <button id="add-new-btn" class="mt-4 md:mt-0 bg-blue-600 text-white font-semibold py-2 px-5 rounded-lg shadow-md hover:bg-blue-700 transition duration-300 flex items-center">
+                <i class="fas fa-plus mr-2"></i>新規登録
+            </button>
+        </header>
+
+        <!-- 検索・フィルター -->
+        <div class="bg-white p-4 rounded-lg shadow-sm mb-6">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div class="relative">
+                    <input type="text" id="search-input" placeholder="キーワードで検索..." class="w-full p-2 pl-10 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+                    <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"></i>
+                </div>
+                <select id="filter-status" class="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+                    <option value="">すべてのステータス</option>
+                    <option value="未解決">未解決</option>
+                    <option value="確認中">確認中</option>
+                    <option value="解決済み">解決済み</option>
+                </select>
+                <select id="filter-category" class="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+                    <option value="">すべてのカテゴリ</option>
+                    <!-- カテゴリは動的に追加されます -->
+                </select>
+            </div>
+        </div>
+
+        <!-- Q&Aリスト -->
+        <div id="qna-list" class="space-y-4">
+            <!-- ローディング表示 -->
+            <div id="loading" class="text-center py-10">
+                <i class="fas fa-spinner fa-spin text-3xl text-gray-400"></i>
+                <p class="mt-2 text-gray-500">データを読み込んでいます...</p>
+            </div>
+            <!-- データがここに挿入されます -->
+        </div>
+         <div id="no-data" class="text-center py-10 hidden">
+            <i class="fas fa-inbox text-4xl text-gray-300"></i>
+            <p class="mt-4 text-gray-500">まだデータがありません。最初のQ&Aを登録してみましょう！</p>
+        </div>
+    </div>
+
+    <!-- 新規登録/編集モーダル -->
+    <div id="qna-modal" class="modal fixed inset-0 bg-black bg-opacity-50 items-center justify-center p-4">
+        <div class="bg-white rounded-lg shadow-2xl w-full max-w-2xl max-h-full overflow-y-auto">
+            <form id="qna-form" class="p-8">
+                <input type="hidden" id="qna-id">
+                <h2 id="modal-title" class="text-2xl font-bold mb-6">新規Q&A登録</h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div>
+                        <label for="question-date" class="block text-sm font-medium text-gray-700 mb-1">質問日 *</label>
+                        <input type="date" id="question-date" class="w-full p-2 border border-gray-300 rounded-lg" required>
+                    </div>
+                    <div>
+                        <label for="questioner-name" class="block text-sm font-medium text-gray-700 mb-1">質問者 *</label>
+                        <input type="text" id="questioner-name" placeholder="例: 山田 太郎" class="w-full p-2 border border-gray-300 rounded-lg" required>
+                    </div>
+                    <div>
+                        <label for="target-department" class="block text-sm font-medium text-gray-700 mb-1">対応部署 *</label>
+                        <input type="text" id="target-department" placeholder="例: 経理部" class="w-full p-2 border border-gray-300 rounded-lg" required>
+                    </div>
+                    <div>
+                        <label for="target-person" class="block text-sm font-medium text-gray-700 mb-1">対応者</label>
+                        <input type="text" id="target-person" placeholder="例: 鈴木 一郎" class="w-full p-2 border border-gray-300 rounded-lg">
+                    </div>
+                    <div>
+                         <label for="category" class="block text-sm font-medium text-gray-700 mb-1">カテゴリ</label>
+                         <input type="text" id="category" placeholder="例: 経費精算" class="w-full p-2 border border-gray-300 rounded-lg">
+                    </div>
+                    <div>
+                        <label for="status" class="block text-sm font-medium text-gray-700 mb-1">ステータス *</label>
+                        <select id="status" class="w-full p-2 border border-gray-300 rounded-lg" required>
+                            <option value="未解決">未解決</option>
+                            <option value="確認中">確認中</option>
+                            <option value="解決済み">解決済み</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="mt-6">
+                    <label for="question-content" class="block text-sm font-medium text-gray-700 mb-1">質問内容 *</label>
+                    <textarea id="question-content" rows="4" placeholder="何に困っているか、何を確認したいかを具体的に記載してください。" class="w-full p-2 border border-gray-300 rounded-lg" required></textarea>
+                </div>
+                <div class="mt-6">
+                    <label for="answer-content" class="block text-sm font-medium text-gray-700 mb-1">回答内容</label>
+                    <textarea id="answer-content" rows="4" placeholder="誰からどのような回答があったかを記載してください。" class="w-full p-2 border border-gray-300 rounded-lg"></textarea>
+                </div>
+                <div class="flex justify-end mt-8 space-x-4">
+                    <button type="button" id="cancel-btn" class="bg-gray-200 text-gray-700 font-semibold py-2 px-5 rounded-lg hover:bg-gray-300 transition duration-300">キャンセル</button>
+                    <button type="submit" id="save-btn" class="bg-blue-600 text-white font-semibold py-2 px-5 rounded-lg hover:bg-blue-700 transition duration-300">保存</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    
+    <!-- 確認ダイアログ -->
+    <div id="confirm-dialog" class="modal fixed inset-0 bg-black bg-opacity-50 items-center justify-center p-4">
+        <div class="bg-white rounded-lg shadow-xl w-full max-w-sm p-6 text-center">
+            <h3 class="text-lg font-semibold text-gray-800">確認</h3>
+            <p class="text-gray-600 my-4">本当にこの項目を削除しますか？</p>
+            <div class="flex justify-center gap-4">
+                <button id="confirm-cancel" class="bg-gray-200 text-gray-700 font-semibold py-2 px-6 rounded-lg hover:bg-gray-300 transition">いいえ</button>
+                <button id="confirm-delete" class="bg-red-600 text-white font-semibold py-2 px-6 rounded-lg hover:bg-red-700 transition">はい、削除します</button>
+            </div>
+        </div>
+    </div>
+
+
+    <script type="module">
+        // Firebase SDKのインポート
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, onSnapshot, addDoc, doc, updateDoc, deleteDoc, serverTimestamp, setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // --- Firebase設定 ---
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : { apiKey: "YOUR_API_KEY", authDomain: "YOUR_AUTH_DOMAIN", projectId: "YOUR_PROJECT_ID" };
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-qna-app';
+        
+        // Firebaseの初期化
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        // setLogLevel('debug'); // デバッグ用
+
+        let currentUserId = null;
+        let qnaCollectionRef;
+
+        // --- DOM要素 ---
+        const qnaListEl = document.getElementById('qna-list');
+        const loadingEl = document.getElementById('loading');
+        const noDataEl = document.getElementById('no-data');
+        const modal = document.getElementById('qna-modal');
+        const form = document.getElementById('qna-form');
+        const searchInput = document.getElementById('search-input');
+        const filterStatus = document.getElementById('filter-status');
+        const filterCategory = document.getElementById('filter-category');
+        const confirmDialog = document.getElementById('confirm-dialog');
+
+        let allQnaData = []; // 全てのQ&Aデータを保持
+        let unsubscribe = null; // onSnapshotのリスナー解除用
+
+        // --- 認証 ---
+        onAuthStateChanged(auth, async (user) => {
+            if (user) {
+                currentUserId = user.uid;
+                qnaCollectionRef = collection(db, `artifacts/${appId}/public/data/qna_list`);
+                if (unsubscribe) unsubscribe(); // 既存のリスナーを解除
+                listenForQnA();
+            } else {
+                try {
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                        await signInWithCustomToken(auth, __initial_auth_token);
+                    } else {
+                        await signInAnonymously(auth);
+                    }
+                } catch (error) {
+                    console.error("Authentication failed: ", error);
+                    qnaListEl.innerHTML = `<p class="text-red-500 text-center">データの読み込みに失敗しました。認証エラーが発生しました。</p>`;
+                    loadingEl.classList.add('hidden');
+                }
+            }
+        });
+
+        // --- データ取得と表示 ---
+        function listenForQnA() {
+            unsubscribe = onSnapshot(qnaCollectionRef, (snapshot) => {
+                loadingEl.classList.add('hidden');
+                allQnaData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                // 日付で降順にソート (新しいものが上)
+                allQnaData.sort((a, b) => {
+                    const dateA = a.questionDate ? new Date(a.questionDate) : new Date(0);
+                    const dateB = b.questionDate ? new Date(b.questionDate) : new Date(0);
+                    return dateB - dateA;
+                });
+
+                updateCategoryFilter();
+                renderQnaList();
+            }, (error) => {
+                console.error("Error fetching Q&A data: ", error);
+                qnaListEl.innerHTML = `<p class="text-red-500 text-center">データの読み込み中にエラーが発生しました。</p>`;
+                loadingEl.classList.add('hidden');
+            });
+        }
+
+        function renderQnaList() {
+            const keyword = searchInput.value.toLowerCase();
+            const status = filterStatus.value;
+            const category = filterCategory.value;
+
+            const filteredData = allQnaData.filter(item => {
+                const searchMatch = keyword === '' || 
+                    (item.questionContent && item.questionContent.toLowerCase().includes(keyword)) ||
+                    (item.answerContent && item.answerContent.toLowerCase().includes(keyword)) ||
+                    (item.targetDepartment && item.targetDepartment.toLowerCase().includes(keyword)) ||
+                    (item.category && item.category.toLowerCase().includes(keyword));
+                
+                const statusMatch = status === '' || item.status === status;
+                const categoryMatch = category === '' || item.category === category;
+
+                return searchMatch && statusMatch && categoryMatch;
+            });
+
+            qnaListEl.innerHTML = '';
+            if (filteredData.length === 0) {
+                noDataEl.classList.remove('hidden');
+            } else {
+                noDataEl.classList.add('hidden');
+                filteredData.forEach(item => {
+                    qnaListEl.appendChild(createQnaCard(item));
+                });
+            }
+        }
+
+        function createQnaCard(item) {
+            const card = document.createElement('div');
+            card.className = 'bg-white rounded-lg shadow-md p-6 border-l-4 transition hover:shadow-lg';
+            
+            const statusClasses = {
+                '未解決': 'border-red-500',
+                '確認中': 'border-amber-500',
+                '解決済み': 'border-green-500'
+            };
+            card.classList.add(statusClasses[item.status] || 'border-gray-300');
+
+            const statusBadgeClasses = {
+                '未解決': 'status-unresolved',
+                '確認中': 'status-pending',
+                '解決済み': 'status-resolved'
+            };
+
+            card.innerHTML = `
+                <div class="flex justify-between items-start">
+                    <div>
+                        <p class="text-sm text-gray-500">${item.questionDate || '日付未設定'}</p>
+                        <h3 class="text-xl font-bold mt-1 text-gray-800">${item.category || 'カテゴリなし'}</h3>
+                    </div>
+                    <div class="flex items-center space-x-3">
+                         <span class="status-badge ${statusBadgeClasses[item.status] || ''}">${item.status}</span>
+                         <button data-id="${item.id}" class="edit-btn text-gray-400 hover:text-blue-600 transition"><i class="fas fa-edit"></i></button>
+                         <button data-id="${item.id}" class="delete-btn text-gray-400 hover:text-red-600 transition"><i class="fas fa-trash"></i></button>
+                    </div>
+                </div>
+                <div class="mt-4 grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                    <div><strong class="text-gray-500 block">質問者:</strong> ${item.questionerName}</div>
+                    <div><strong class="text-gray-500 block">対応部署:</strong> ${item.targetDepartment}</div>
+                    <div><strong class="text-gray-500 block">対応者:</strong> ${item.targetPerson || '未設定'}</div>
+                </div>
+                <div class="mt-6">
+                    <p class="font-semibold text-gray-700">Q. 質問内容</p>
+                    <p class="mt-1 text-gray-600 whitespace-pre-wrap">${item.questionContent}</p>
+                </div>
+                <div class="mt-4">
+                    <p class="font-semibold text-gray-700">A. 回答内容</p>
+                    <p class="mt-1 text-gray-600 whitespace-pre-wrap">${item.answerContent || '未回答'}</p>
+                </div>
+            `;
+            return card;
+        }
+
+        function updateCategoryFilter() {
+            const categories = [...new Set(allQnaData.map(item => item.category).filter(Boolean))];
+            const currentSelection = filterCategory.value;
+            filterCategory.innerHTML = '<option value="">すべてのカテゴリ</option>';
+            categories.sort().forEach(cat => {
+                const option = document.createElement('option');
+                option.value = cat;
+                option.textContent = cat;
+                filterCategory.appendChild(option);
+            });
+            filterCategory.value = currentSelection;
+        }
+
+        // --- モーダル操作 ---
+        function openModal(data = null) {
+            form.reset();
+            if (data) {
+                // 編集モード
+                document.getElementById('modal-title').textContent = 'Q&A編集';
+                document.getElementById('qna-id').value = data.id;
+                document.getElementById('question-date').value = data.questionDate || '';
+                document.getElementById('questioner-name').value = data.questionerName || '';
+                document.getElementById('target-department').value = data.targetDepartment || '';
+                document.getElementById('target-person').value = data.targetPerson || '';
+                document.getElementById('category').value = data.category || '';
+                document.getElementById('status').value = data.status || '未解決';
+                document.getElementById('question-content').value = data.questionContent || '';
+                document.getElementById('answer-content').value = data.answerContent || '';
+            } else {
+                // 新規登録モード
+                document.getElementById('modal-title').textContent = '新規Q&A登録';
+                document.getElementById('qna-id').value = '';
+                document.getElementById('question-date').value = new Date().toISOString().slice(0, 10);
+            }
+            modal.classList.add('is-open');
+        }
+
+        function closeModal() {
+            modal.classList.remove('is-open');
+        }
+
+        // --- データ操作 (CRUD) ---
+        async function handleFormSubmit(e) {
+            e.preventDefault();
+            const id = document.getElementById('qna-id').value;
+            const data = {
+                questionDate: document.getElementById('question-date').value,
+                questionerName: document.getElementById('questioner-name').value,
+                targetDepartment: document.getElementById('target-department').value,
+                targetPerson: document.getElementById('target-person').value,
+                category: document.getElementById('category').value.trim(),
+                status: document.getElementById('status').value,
+                questionContent: document.getElementById('question-content').value,
+                answerContent: document.getElementById('answer-content').value,
+                updatedAt: serverTimestamp()
+            };
+
+            try {
+                if (id) {
+                    // 更新
+                    const docRef = doc(db, qnaCollectionRef.path, id);
+                    await updateDoc(docRef, data);
+                } else {
+                    // 新規作成
+                    data.createdAt = serverTimestamp();
+                    await addDoc(qnaCollectionRef, data);
+                }
+                closeModal();
+            } catch (error) {
+                console.error("Error saving data: ", error);
+                alert("データの保存に失敗しました。");
+            }
+        }
+
+        function handleDelete(id) {
+            const deleteBtn = document.getElementById('confirm-delete');
+            confirmDialog.classList.add('is-open');
+
+            const deleteAction = async () => {
+                try {
+                    await deleteDoc(doc(db, qnaCollectionRef.path, id));
+                    confirmDialog.classList.remove('is-open');
+                    deleteBtn.removeEventListener('click', deleteAction);
+                } catch (error) {
+                    console.error("Error deleting document: ", error);
+                    alert("データの削除に失敗しました。");
+                }
+            };
+            
+            deleteBtn.addEventListener('click', deleteAction, { once: true });
+        }
+        
+        // --- イベントリスナー ---
+        document.getElementById('add-new-btn').addEventListener('click', () => openModal());
+        document.getElementById('cancel-btn').addEventListener('click', closeModal);
+        form.addEventListener('submit', handleFormSubmit);
+
+        qnaListEl.addEventListener('click', (e) => {
+            if (e.target.closest('.edit-btn')) {
+                const id = e.target.closest('.edit-btn').dataset.id;
+                const data = allQnaData.find(item => item.id === id);
+                openModal(data);
+            }
+            if (e.target.closest('.delete-btn')) {
+                const id = e.target.closest('.delete-btn').dataset.id;
+                handleDelete(id);
+            }
+        });
+        
+        document.getElementById('confirm-cancel').addEventListener('click', () => {
+             confirmDialog.classList.remove('is-open');
+        });
+
+        searchInput.addEventListener('input', renderQnaList);
+        filterStatus.addEventListener('change', renderQnaList);
+        filterCategory.addEventListener('change', renderQnaList);
+
+    </script>
+</body>
+</html>
